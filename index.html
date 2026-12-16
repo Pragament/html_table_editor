@@ -1199,6 +1199,60 @@
             background: var(--border-color);
             margin: 4px 0;
         }
+
+        /* ===== STUDENT SIGN IN ===== */
+        .student-login-btn {
+            max-width: 180px;
+            padding: 6px 12px;
+            overflow: hidden;
+            border: 1px solid rgba(255, 255, 255, 0.5);
+            border-radius: 20px;
+            background: rgba(255, 255, 255, 0.2);
+            color: #fff;
+            font: 600 12px var(--font-main);
+            text-overflow: ellipsis;
+            white-space: nowrap;
+            cursor: pointer;
+        }
+        .student-dialog {
+            width: min(380px, calc(100vw - 32px));
+            margin: auto;
+            padding: 24px;
+            border: 1px solid var(--border-color);
+            border-radius: 12px;
+            background: var(--bg-sidebar);
+            color: var(--text-color);
+            font-family: var(--font-main);
+        }
+        .student-dialog::backdrop { background: rgba(0, 0, 0, 0.5); }
+        .student-dialog h2 { margin-bottom: 8px; font-size: 20px; }
+        .student-dialog p { margin-bottom: 12px; font-size: 14px; }
+        .student-dialog label { display: block; margin: 12px 0 4px; font-size: 14px; font-weight: 600; }
+        .student-dialog input {
+            width: 100%;
+            min-width: 0;
+            padding: 10px;
+            border: 1px solid var(--text-muted);
+            border-radius: 6px;
+            background: var(--bg-app);
+            color: var(--text-color);
+            font: 15px var(--font-main);
+        }
+        .student-phone-row { display: flex; gap: 8px; }
+        .student-dialog button {
+            padding: 10px 14px;
+            border: 1px solid var(--text-muted);
+            border-radius: 6px;
+            background: transparent;
+            color: var(--text-color);
+            font: 600 14px var(--font-main);
+            cursor: pointer;
+        }
+        .student-dialog button:disabled { opacity: 0.6; cursor: wait; }
+        .student-dialog #studentLoginSubmit { width: 100%; margin-top: 16px; }
+        .student-dialog #studentLoginMessage { min-height: 20px; margin: 12px 0; }
+        .student-dialog #studentLoginMessage.error { font-weight: 600; }
+        .student-dialog #studentLoginMessage.error::before { content: "⚠️ "; }
     </style>
 </head>
 <body class="theme-emerald">
@@ -1229,6 +1283,9 @@
                     <div class="progress-fill" id="xpProgress"></div>
                 </div>
             </div>
+
+            <!-- Student sign in (shown by student-login.js) -->
+            <button class="student-login-btn" id="studentLoginButton" type="button" hidden>👤 Student sign in</button>
 
             <!-- Theme Switcher -->
             <div class="theme-controls">
@@ -4846,5 +4903,28 @@
             }
         })();
     </script>
+
+    <!-- ===== STUDENT SIGN IN DIALOG ===== -->
+    <dialog class="student-dialog" id="studentLoginDialog" aria-labelledby="studentLoginTitle">
+        <h2 id="studentLoginTitle">Student sign in</h2>
+        <form id="studentLoginForm">
+            <p>Optional. One sign-in works for Slide Studio, HTML Studio and Sheet Studio.</p>
+            <label for="studentAdmission">Admission number</label>
+            <input id="studentAdmission" autocomplete="off" maxlength="128" required />
+            <label for="studentPhone">Registered phone number</label>
+            <div class="student-phone-row">
+                <input id="studentPhone" type="password" inputmode="tel" autocomplete="off" maxlength="64" required />
+                <button id="studentPhoneToggle" type="button" aria-label="Show phone number" aria-pressed="false">Show</button>
+            </div>
+            <button id="studentLoginSubmit" type="submit">Sign in</button>
+        </form>
+        <div id="studentAccount" hidden>
+            <p>Hello, <strong id="studentName"></strong>!</p>
+            <button id="studentSignOut" type="button">Sign out of all apps</button>
+        </div>
+        <p id="studentLoginMessage" role="status"></p>
+        <button id="studentLoginClose" type="button">Close</button>
+    </dialog>
+    <script type="module" src="student-login.js"></script>
 </body>
 </html>

@@ -49,6 +49,18 @@ GridQuest has **zero dependencies** and operates completely in the browser offli
 
 ---
 
+## 👤 Optional Student Sign In
+
+Sheet Studio shares one student login with Slide Studio and HTML Studio through the [student SSO API](https://github.com/Pragament/expressjs_api_erp_supabase). The spreadsheet works without it.
+
+*   `student-sso.js` is an unchanged copy of `client/student-sso.js` from that repository.
+*   `student-login.js` controls the sign-in button and dialog.
+*   On `localhost` it uses `http://localhost:3001`; everywhere else it uses `https://sso.technikh.com`.
+
+To test sign-in, run the SSO API, then run `python3 -m http.server 5175` here and open `http://localhost:5175`. Sign-in is not available when `index.html` is opened directly as a file.
+
+---
+
 ## ✅ Before Creating a Pull Request
 
 Run the regression test suite:
