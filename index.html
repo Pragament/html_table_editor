@@ -4909,6 +4909,11 @@
         <h2 id="studentLoginTitle">Student sign in</h2>
         <form id="studentLoginForm">
             <p>Optional. One sign-in works for Slide Studio, HTML Studio and Sheet Studio.</p>
+            <label for="studentPin">School PIN</label>
+            <div class="student-phone-row">
+                <input id="studentPin" type="password" inputmode="numeric" autocomplete="off" maxlength="64" required />
+                <button id="studentPinToggle" type="button" aria-label="Show school PIN" aria-pressed="false">Show</button>
+            </div>
             <label for="studentAdmission">Admission number</label>
             <input id="studentAdmission" autocomplete="off" maxlength="128" required />
             <label for="studentPhone">Registered phone number</label>

@@ -13,12 +13,27 @@ const openButton = $('studentLoginButton');
 const dialog = $('studentLoginDialog');
 const form = $('studentLoginForm');
 const account = $('studentAccount');
+const pin = $('studentPin');
+const showPin = $('studentPinToggle');
 const admission = $('studentAdmission');
 const phone = $('studentPhone');
 const showPhone = $('studentPhoneToggle');
 const message = $('studentLoginMessage');
 const submitButton = $('studentLoginSubmit');
 const signOutButton = $('studentSignOut');
+
+// The PIN identifies the school, not the student, so it is remembered on this device after a
+// successful sign-in, as in Slide Studio and HTML Studio. Phone and admission numbers never are.
+const PIN_KEY = 'sheetstudio-school-pin';
+function storedPin() {
+  try { return localStorage.getItem(PIN_KEY) || ''; } catch { return ''; }
+}
+function rememberPin(value) {
+  try {
+    if (value) localStorage.setItem(PIN_KEY, value);
+    else localStorage.removeItem(PIN_KEY);
+  } catch { /* storage is blocked: ask for the PIN next time */ }
+}
 
 let student = null;
 let busy = false;
@@ -41,14 +56,18 @@ function setStudent(session) {
 
 function setBusy(value) {
   busy = value;
-  for (const control of [admission, phone, showPhone, submitButton, signOutButton]) control.disabled = value;
+  for (const control of [pin, showPin, admission, phone, showPhone, submitButton, signOutButton]) control.disabled = value;
+}
+
+function setVisible(input, toggle, visible) {
+  input.type = visible ? 'text' : 'password';
+  toggle.textContent = visible ? 'Hide' : 'Show';
+  toggle.setAttribute('aria-pressed', String(visible));
 }
 
 function hidePhone() {
   phone.value = '';
-  phone.type = 'password';
-  showPhone.textContent = 'Show';
-  showPhone.setAttribute('aria-pressed', 'false');
+  setVisible(phone, showPhone, false);
 }
 
 // Runs on load and on window focus, so signing in or out in another app is noticed here.
@@ -66,23 +85,29 @@ async function restore() {
 
 openButton.addEventListener('click', () => {
   showMessage('');
+  pin.value = storedPin();
   dialog.showModal();
+  if (!student) (pin.value ? admission : pin).focus();
 });
 
 form.addEventListener('submit', async (event) => {
   event.preventDefault();
   if (busy) return;
   const request = ++latest;
-  const details = [admission.value, phone.value];
+  const schoolPin = pin.value.trim();
+  const details = [admission.value, phone.value, schoolPin];
   setBusy(true);
   showMessage('Checking your details. This can take a minute the first time…');
   try {
     const session = await sso.login(...details);
     if (request !== latest) return;
+    rememberPin(schoolPin);
     setStudent(session);
     admission.value = '';
     showMessage('You are also signed in to Slide Studio and HTML Studio.');
   } catch (error) {
+    // Forget a remembered PIN that no longer works, so the next try starts clean.
+    if (error.code === 'SCHOOL_PIN_REJECTED' && schoolPin === storedPin()) rememberPin('');
     if (request === latest) showMessage(error.message, true);
   } finally {
     hidePhone();
@@ -112,16 +137,17 @@ signOutButton.addEventListener('click', async () => {
 });
 
 showPhone.addEventListener('click', () => {
-  const visible = phone.type === 'password';
-  phone.type = visible ? 'text' : 'password';
-  showPhone.textContent = visible ? 'Hide' : 'Show';
-  showPhone.setAttribute('aria-pressed', String(visible));
+  setVisible(phone, showPhone, phone.type === 'password');
+});
+showPin.addEventListener('click', () => {
+  setVisible(pin, showPin, pin.type === 'password');
 });
 
 $('studentLoginClose').addEventListener('click', () => dialog.close());
 dialog.addEventListener('close', () => {
   admission.value = '';
   hidePhone();
+  setVisible(pin, showPin, false);
 });
 // The spreadsheet listens for keys on the whole document; keep typing in this dialog out of the cells.
 dialog.addEventListener('keydown', (event) => event.stopPropagation());

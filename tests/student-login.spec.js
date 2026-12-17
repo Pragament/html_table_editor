@@ -36,6 +36,7 @@ async function mockSso(page, sso) {
     const url = request.url();
     if (url.endsWith('/auth/login')) {
       const body = request.postDataJSON();
+      if (body.pin !== '123456') return route.fulfill({ status: 400, headers, json: { error: { code: 'SCHOOL_PIN_REJECTED', message: 'Check the school PIN.' } } });
       if (body.admission !== 'TEST-001' || body.phone !== '9876543210') return fail(401, 'Unable to verify these details.');
       sso.signedIn = true;
       return route.fulfill({ headers, json: session });
@@ -50,7 +51,10 @@ async function mockSso(page, sso) {
   });
 }
 
-async function signIn(page, phone) {
+async function signIn(page, phone, pin = '123456') {
+  await page.locator('#studentPin').fill('');
+  await page.locator('#studentPin').click();
+  await page.keyboard.type(pin);
   await page.locator('#studentAdmission').click();
   await page.keyboard.type('TEST-001');
   await page.locator('#studentPhone').click();
@@ -65,6 +69,11 @@ test('student signs in and out without touching the spreadsheet', async ({ page 
   const button = page.locator('#studentLoginButton');
   await button.click();
 
+  await signIn(page, '9876543210', '000000');
+  await expect(page.locator('#studentLoginMessage')).toHaveText('Check the school PIN.');
+  expect(await page.evaluate(() => localStorage.getItem('sheetstudio-school-pin'))).toBeNull();
+
+  await page.locator('#studentAdmission').fill('');
   await signIn(page, '1111111111');
   await expect(page.locator('#studentLoginMessage')).toHaveText('Unable to verify these details.');
   await expect(page.locator('#studentPhone')).toHaveValue('');
@@ -82,6 +91,12 @@ test('student signs in and out without touching the spreadsheet', async ({ page 
   await page.locator('#studentSignOut').click();
   await expect(button).toHaveText('👤 Student sign in');
   expect(sso.signedIn).toBe(false);
+
+  // The school PIN is remembered for the next sign-in on this device.
+  await page.reload();
+  await button.click();
+  await expect(page.locator('#studentPin')).toHaveValue('123456');
+  await expect(page.locator('#studentAdmission')).toHaveValue('');
 });
 
 test('follows sign-in and sign-out from another app', async ({ page }) => {
