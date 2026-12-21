@@ -37,7 +37,18 @@ async function mockSso(page, sso) {
     if (url.endsWith('/auth/login')) {
       const body = request.postDataJSON();
       if (body.pin !== '123456') return route.fulfill({ status: 400, headers, json: { error: { code: 'SCHOOL_PIN_REJECTED', message: 'Check the school PIN.' } } });
-      if (body.admission !== 'TEST-001' || body.phone !== '9876543210') return fail(401, 'Unable to verify these details.');
+      sso.lastLogin = body;
+      const ok = body.admission === 'TEST-001' && (body.method === 'password'
+        ? body.password === sso.password
+        : body.method === 'class_pin' && body.phone === '9876543210' && [undefined, '', '654321'].includes(body.classPin));
+      if (!ok) return fail(401, 'Unable to verify these details.');
+      sso.signedIn = true;
+      return route.fulfill({ headers, json: session });
+    }
+    if (url.endsWith('/auth/password')) {
+      const body = request.postDataJSON();
+      if (body.pin !== '123456' || body.admission !== 'TEST-001' || body.phone !== '9876543210' || body.classPin !== '654321') return fail(401, 'Those details did not work.');
+      sso.password = body.newPassword;
       sso.signedIn = true;
       return route.fulfill({ headers, json: session });
     }
@@ -127,4 +138,58 @@ test('spreadsheet keeps working when the sign-in server is offline', async ({ pa
   await page.locator('.cell-input').fill('42');
   await page.keyboard.press('Enter');
   await expect(cell.locator('.cell-content')).toHaveText('42');
+});
+
+test('signs in with an own password and sets one with the class PIN', async ({ page }) => {
+  const sso = { signedIn: false };
+  await mockSso(page, sso);
+  await page.goto(appUrl);
+  const button = page.locator('#studentLoginButton');
+  await button.click();
+
+  // Class PIN sign-in sends the method, class PIN and phone, like Slide Studio and HTML Studio.
+  await page.locator('#studentPin').fill('123456');
+  await page.locator('#studentAdmission').fill('TEST-001');
+  await page.locator('#studentClassPin').fill('654321');
+  await page.locator('#studentPhone').fill('9876543210');
+  await page.locator('#studentLoginSubmit').click();
+  await expect(button).toHaveText('👤 Test Student');
+  expect(sso.lastLogin).toMatchObject({ method: 'class_pin', classPin: '654321', phone: '9876543210' });
+  await expect(page.locator('#studentClassPin')).toHaveValue('');
+  await page.locator('#studentSignOut').click();
+  await expect(button).toHaveText('👤 Student sign in');
+
+  // Set a password: the shared dialog needs the class PIN, admission number and phone, and signs in.
+  await page.locator('#studentSetPassword').click();
+  const setDialog = page.locator('.student-password-dialog');
+  await expect(setDialog.locator('input[name="pin"]')).toHaveValue('123456');
+  await setDialog.locator('input[name="admission"]').fill('TEST-001');
+  await setDialog.locator('input[name="phone"]').fill('9876543210');
+  await setDialog.locator('input[name="classPin"]').fill('654321');
+  await setDialog.locator('input[name="newPassword"]').fill('Garden-2026');
+  await setDialog.locator('input[name="repeat"]').fill('Garden-2026');
+  await setDialog.getByRole('button', { name: 'Save password' }).click();
+  await expect(button).toHaveText('👤 Test Student');
+  await expect(setDialog).toHaveCount(0);
+  // Typing in that dialog did not reach the spreadsheet.
+  await expect(page.getByTestId('cell-0-0').locator('.cell-content')).toHaveText('');
+  await page.locator('#studentSignOut').click();
+
+  // Own password: no phone or class PIN needed.
+  await page.locator('input[name="studentMethod"][value="password"]').check();
+  await expect(page.locator('#studentPhone')).toBeHidden();
+  await page.locator('#studentAdmission').fill('TEST-001');
+  await page.locator('#studentPassword').fill('wrong-pass');
+  await page.locator('#studentLoginSubmit').click();
+  await expect(page.locator('#studentLoginMessage')).toHaveText('Unable to verify these details.');
+  await expect(page.locator('#studentPassword')).toHaveValue('');
+  await page.locator('#studentAdmission').fill('TEST-001');
+  await page.locator('#studentPassword').fill('Garden-2026');
+  await page.locator('#studentLoginSubmit').click();
+  await expect(button).toHaveText('👤 Test Student');
+  expect(sso.lastLogin).toMatchObject({ method: 'password', password: 'Garden-2026' });
+  expect(sso.lastLogin.phone).toBeUndefined();
+  const stored = await page.evaluate(() => JSON.stringify({ ...localStorage, ...sessionStorage }));
+  expect(stored).not.toContain('Garden-2026');
+  expect(stored).not.toContain('654321');
 });

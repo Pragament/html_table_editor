@@ -55,7 +55,7 @@ Sheet Studio shares one student login with Slide Studio and HTML Studio through 
 
 *   `student-sso.js` is an unchanged copy of `client/student-sso.js` from that repository.
 *   `student-login.js` controls the sign-in button and dialog.
-*   Students enter their school PIN, admission number and phone number. Only the school PIN is remembered on the device.
+*   Students enter their school PIN and admission number, then either a class PIN and their phone number, or their own password, the same as in Slide Studio and HTML Studio. **Set or change my password** (`student-password.js`, copied unchanged from HTML Studio) needs the class PIN. Only the school PIN is remembered on the device.
 *   On `localhost` it uses `http://localhost:3001`; everywhere else it uses `https://sso.technikh.com`.
 
 To test sign-in, run the SSO API, then run `python3 -m http.server 5175` here and open `http://localhost:5175`. Sign-in is not available when `index.html` is opened directly as a file.
