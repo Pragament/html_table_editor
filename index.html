@@ -1249,6 +1249,13 @@
             cursor: pointer;
         }
         .student-dialog button:disabled { opacity: 0.6; cursor: wait; }
+        .student-dialog { max-height: calc(100vh - 32px); overflow: auto; }
+        .student-dialog .student-help { margin: 6px 0 0; font-size: 13px; color: var(--text-muted); }
+        .student-dialog .student-method { margin: 12px 0 0; padding: 0; border: 0; }
+        .student-dialog .student-method legend { margin-bottom: 4px; font-size: 14px; font-weight: 600; }
+        .student-dialog .student-method label { display: inline-flex; align-items: center; gap: 6px; margin: 0 16px 0 0; font-weight: 400; }
+        .student-dialog .student-method input { width: auto; }
+        .student-dialog .student-link-button { padding: 0; border: 0; background: none; color: inherit; font: inherit; text-decoration: underline; }
         .student-dialog #studentLoginSubmit { width: 100%; margin-top: 16px; }
         .student-dialog #studentLoginMessage { min-height: 20px; margin: 12px 0; }
         .student-dialog #studentLoginMessage.error { font-weight: 600; }
@@ -4907,24 +4914,44 @@
     <!-- ===== STUDENT SIGN IN DIALOG ===== -->
     <dialog class="student-dialog" id="studentLoginDialog" aria-labelledby="studentLoginTitle">
         <h2 id="studentLoginTitle">Student sign in</h2>
-        <form id="studentLoginForm">
+        <form id="studentLoginForm" novalidate>
             <p>Optional. One sign-in works for Slide Studio, HTML Studio and Sheet Studio.</p>
             <label for="studentPin">School PIN</label>
             <div class="student-phone-row">
-                <input id="studentPin" type="password" inputmode="numeric" autocomplete="off" maxlength="64" required />
+                <input id="studentPin" type="password" inputmode="numeric" autocomplete="off" maxlength="64" />
                 <button id="studentPinToggle" type="button" aria-label="Show school PIN" aria-pressed="false">Show</button>
             </div>
+            <p class="student-help">Ask your teacher for your school PIN. It is remembered on this device. <button id="studentPinForget" type="button" class="student-link-button" hidden>Forget it</button></p>
+            <fieldset class="student-method">
+                <legend>Sign in with</legend>
+                <label><input type="radio" name="studentMethod" value="class_pin" checked /> Class PIN</label>
+                <label><input type="radio" name="studentMethod" value="password" /> My password</label>
+            </fieldset>
             <label for="studentAdmission">Admission number</label>
-            <input id="studentAdmission" autocomplete="off" maxlength="128" required />
-            <label for="studentPhone">Registered phone number</label>
-            <div class="student-phone-row">
-                <input id="studentPhone" type="password" inputmode="tel" autocomplete="off" maxlength="64" required />
-                <button id="studentPhoneToggle" type="button" aria-label="Show phone number" aria-pressed="false">Show</button>
+            <input id="studentAdmission" autocomplete="off" maxlength="128" />
+            <div id="studentClassPinFields">
+                <label for="studentClassPin">Class PIN</label>
+                <input id="studentClassPin" type="password" inputmode="numeric" autocomplete="off" maxlength="20" aria-describedby="studentClassPinHelp" />
+                <p id="studentClassPinHelp" class="student-help">6 digits from your teacher. Leave it empty if your school does not use class PINs.</p>
+                <label for="studentPhone">Registered phone number</label>
+                <div class="student-phone-row">
+                    <input id="studentPhone" type="password" inputmode="tel" autocomplete="off" maxlength="64" />
+                    <button id="studentPhoneToggle" type="button" aria-label="Show phone number" aria-pressed="false">Show</button>
+                </div>
             </div>
+            <div id="studentPasswordFields" hidden>
+                <label for="studentPassword">Password</label>
+                <div class="student-phone-row">
+                    <input id="studentPassword" type="password" autocomplete="off" maxlength="72" />
+                    <button id="studentPasswordToggle" type="button" aria-label="Show password" aria-pressed="false">Show</button>
+                </div>
+            </div>
+            <p class="student-help"><button id="studentSetPassword" type="button" class="student-link-button">Set or change my password</button></p>
             <button id="studentLoginSubmit" type="submit">Sign in</button>
         </form>
         <div id="studentAccount" hidden>
             <p>Hello, <strong id="studentName"></strong>!</p>
+            <p id="studentMustSetPassword" hidden>Please set your own password. <button id="studentAccountSetPassword" type="button" class="student-link-button">Set my password</button></p>
             <button id="studentSignOut" type="button">Sign out of all apps</button>
         </div>
         <p id="studentLoginMessage" role="status"></p>

@@ -3,7 +3,7 @@ export function createStudentSso({baseUrl='https://sso.technikh.com',appId,fetch
   const base=new URL(baseUrl);
   if(base.username||base.password||base.pathname!=='/'||base.search||base.hash)throw new Error('Use an SSO origin without credentials or a path.');
   if(base.protocol!=='https:'&&!['localhost','127.0.0.1'].includes(base.hostname))throw new Error('SSO needs HTTPS.');
-  if(!['slidestudio','htmlstudio','sheetstudio'].includes(appId))throw new Error('Unknown app ID.');
+  if(!['slidestudio','htmlstudio','sheetstudio','levelup'].includes(appId))throw new Error('Unknown app ID.');
   let session=null;
   let generation=0;
   async function request(path,{method='GET',body,csrf=false}={}){
@@ -19,11 +19,19 @@ export function createStudentSso({baseUrl='https://sso.technikh.com',appId,fetch
     return result;
   }
   async function restore(){const version=++generation;try{const restored=await request('/api/auth/session');if(version===generation)session=restored;return restored;}catch(error){if(version===generation&&error.status===401)session=null;throw error;}}
+  async function signIn(path,body){const version=++generation;const signed=await request(path,{method:'POST',body});if(version===generation)session=signed;return signed;}
   return {
     // Call on startup and again on window focus so logout in other apps is noticed.
     restore,
     // pin: the school PIN. Needed only when the SSO server serves several schools; ignored otherwise.
     async login(admission,phone,pin){const version=++generation;const restored=await request('/api/auth/login',{method:'POST',body:{admission,phone,...(pin?{pin}:{})}});if(version===generation)session=restored;return restored;},
+    // classPin: needed by schools that use class PINs; other schools ignore it.
+    async loginWithClassPin({admission,phone,classPin,pin}){return signIn('/api/auth/login',{method:'class_pin',admission,phone,classPin,pin});},
+    async loginWithPassword({admission,password,pin}){return signIn('/api/auth/login',{method:'password',admission,password,pin});},
+    // First password, reset or change. Always needs the class PIN and phone, and signs the student in.
+    async setPassword({admission,phone,classPin,newPassword,pin}){return signIn('/api/auth/password',{admission,phone,classPin,newPassword,pin});},
+    // The signed-in student's own sign-ins and password changes, newest first.
+    async history(){return (await request('/api/auth/history')).data;},
     async logout(){generation++;try{await request('/api/auth/logout',{method:'POST',csrf:true,body:{}});}finally{session=null;}},
     async action(action,payload={}){return (await request(`/api/apps/${appId}/action`,{method:'POST',csrf:true,body:{action,payload}})).data;},
     async verify(admissionNumber,phoneNumber,pin){return request('/api/students/verify',{method:'POST',body:{admissionNumber,phoneNumber,...(pin?{pin}:{})}});},
