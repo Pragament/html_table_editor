@@ -6,6 +6,7 @@
     <title>GridQuest Pro: Kid-Friendly Excel Lab</title>
     <!-- SheetJS for XLSX Excel Support -->
     <script src="xlsx.full.min.js"></script>
+    <script src="formula-engine.js"></script>
     <!-- Chart.js for Professional Charts -->
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <!-- Modern Typography -->
@@ -2310,190 +2311,13 @@
                     visited.add(selfKey);
                 }
                 
-                let expr = raw.substring(1).trim();
-                
-                try {
-                    // Evaluate standard functions: SUM, AVERAGE, MIN, MAX, COUNT, COUNTA, COUNTIF, SUMIF, XLOOKUP, VLOOKUP, HLOOKUP, IF, AND, OR, CONCAT
-                    expr = evaluateBuiltInFunctions(expr, visited);
-                    
-                    // Evaluate coordinates A1, B10, etc.
-                    const cellRefRegex = /\$?([A-Z]+)\$?([0-9]+)/ig;
-                    let match;
-                    while ((match = cellRefRegex.exec(expr)) !== null) {
-                        const fullMatch = match[0];
-                        const colLetter = match[1].toUpperCase();
-                        const rowNum = parseInt(match[2], 10);
-                        const colIdx = letterToCol(colLetter);
-                        const rowIdx = rowNum - 1;
-                        
-                        let val = 0;
-                        if (rowIdx >= 0 && rowIdx < ROWS && colIdx >= 0 && colIdx < COLS) {
-                            val = getResolvedCellValue(rowIdx, colIdx, visited);
-                            if (val === '' || val === null || val === undefined) val = 0;
-                            const num = parseFloat(val);
-                            val = !isNaN(num) ? num : (val === '#CYCLE!' ? '#CYCLE!' : String(val));
-                        } else {
-                            val = '#REF!';
-                        }
-                        if (val === '#CYCLE!') return '#CYCLE!';
-                        
-                        const replacement = typeof val === 'number' ? String(val) : `"${val.replace(/"/g, '\\"')}"`;
-                        expr = expr.replace(fullMatch, replacement);
-                        cellRefRegex.lastIndex = 0;
-                    }
-
-                    // Evaluate operators safely
-                    const sanitized = expr.replace(/[^0-9+\-*/%().<>=!\s"']/g, '');
-                    if (sanitized.trim() === '') return '';
-                    const result = Function('"use strict"; return (' + sanitized + ')')();
-                    if (result === Infinity || result === -Infinity) return '#DIV/0!';
-                    if (typeof result === 'number' && isNaN(result)) return '#ERROR';
-                    return result;
-                } catch (e) {
-                    return '#ERROR';
-                } finally {
-                    if (selfKey) visited.delete(selfKey);
-                }
-            }
-
-            function evaluateBuiltInFunctions(expr, visited) {
-                // SUM, AVERAGE, COUNT, COUNTA, MIN, MAX, PRODUCT, CONCAT, CONCATENATE
-                const funcRegex = /(SUM|AVERAGE|MIN|MAX|COUNT|COUNTA|PRODUCT|CONCAT|CONCATENATE|VLOOKUP|XLOOKUP|HLOOKUP|IF|AND|OR|NOT|ROUND|ROUNDUP|ROUNDDOWN|ABS|SQRT)\(([^)]+)\)/ig;
-                let match;
-                while ((match = funcRegex.exec(expr)) !== null) {
-                    const fullMatch = match[0];
-                    const funcName = match[1].toUpperCase();
-                    const argsStr = match[2];
-                    
-                    const args = argsStr.split(',');
-                    let result = '';
-                    
-                    if (funcName === 'SUM' || funcName === 'AVERAGE' || funcName === 'MIN' || funcName === 'MAX' || funcName === 'COUNT' || funcName === 'COUNTA' || funcName === 'PRODUCT') {
-                        const vals = getRangeValues(args, visited);
-                        if (funcName === 'SUM') result = vals.reduce((a, b) => a + b, 0);
-                        else if (funcName === 'AVERAGE') result = vals.length ? vals.reduce((a, b) => a + b, 0) / vals.length : 0;
-                        else if (funcName === 'MIN') result = vals.length ? Math.min(...vals) : 0;
-                        else if (funcName === 'MAX') result = vals.length ? Math.max(...vals) : 0;
-                        else if (funcName === 'COUNT') result = vals.filter(v => typeof v === 'number').length;
-                        else if (funcName === 'COUNTA') result = vals.filter(v => v !== '').length;
-                        else if (funcName === 'PRODUCT') result = vals.length ? vals.reduce((a, b) => a * b, 1) : 0;
-                    } else if (funcName === 'CONCAT' || funcName === 'CONCATENATE') {
-                        const vals = getRangeValues(args, visited, true); // keep strings
-                        result = vals.join('');
-                    } else if (funcName === 'XLOOKUP') {
-                        // XLOOKUP(lookupValue, lookupArray, returnArray)
-                        const lookupVal = evaluateFormula('=' + args[0].trim(), null, visited);
-                        const lookupRange = parseRange(args[1].trim());
-                        const returnRange = parseRange(args[2].trim());
-                        let foundIdx = -1;
-                        
-                        if (lookupRange && returnRange) {
-                            // Find match index in lookup array
-                            let idx = 0;
-                            for (let r = lookupRange.startRow; r <= lookupRange.endRow; r++) {
-                                for (let c = lookupRange.startCol; c <= lookupRange.endCol; c++) {
-                                    const val = getResolvedCellValue(r, c, visited);
-                                    if (String(val) === String(lookupVal)) {
-                                        foundIdx = idx;
-                                        break;
-                                    }
-                                    idx++;
-                                }
-                                if (foundIdx !== -1) break;
-                            }
-                            // Get item from return array at foundIdx
-                            if (foundIdx !== -1) {
-                                let ridx = 0;
-                                for (let r = returnRange.startRow; r <= returnRange.endRow; r++) {
-                                    for (let c = returnRange.startCol; c <= returnRange.endCol; c++) {
-                                        if (ridx === foundIdx) {
-                                            result = getResolvedCellValue(r, c, visited);
-                                            break;
-                                        }
-                                        ridx++;
-                                    }
-                                }
-                            } else {
-                                result = '#N/A';
-                            }
-                        } else {
-                            result = '#REF!';
-                        }
-                    } else if (funcName === 'VLOOKUP') {
-                        // VLOOKUP(val, range, colIdx)
-                        const lookupVal = evaluateFormula('=' + args[0].trim(), null, visited);
-                        const lookupRange = parseRange(args[1].trim());
-                        const colIdx = parseInt(args[2].trim(), 10) - 1;
-                        let found = false;
-                        if (lookupRange && colIdx >= 0 && colIdx <= (lookupRange.endCol - lookupRange.startCol)) {
-                            for (let r = lookupRange.startRow; r <= lookupRange.endRow; r++) {
-                                const checkVal = getResolvedCellValue(r, lookupRange.startCol, visited);
-                                if (String(checkVal) === String(lookupVal)) {
-                                    result = getResolvedCellValue(r, lookupRange.startCol + colIdx, visited);
-                                    found = true;
-                                    break;
-                                }
-                            }
-                            if (!found) result = '#N/A';
-                        } else {
-                            result = '#REF!';
-                        }
-                    } else if (funcName === 'IF') {
-                        // IF(cond, true, false)
-                        const condVal = Function('"use strict"; return (' + args[0].replace(/[A-Z]+[0-9]+/g, m => {
-                            const ref = parseCellRef(m);
-                            return ref ? getResolvedCellValue(ref.row, ref.col, visited) : 0;
-                        }) + ')')();
-                        result = condVal ? evaluateFormula('=' + args[1].trim(), null, visited) : evaluateFormula('=' + args[2].trim(), null, visited);
-                    } else if (funcName === 'ROUND') {
-                        const val = parseFloat(evaluateFormula('=' + args[0].trim(), null, visited));
-                        const decimals = parseInt(evaluateFormula('=' + args[1].trim(), null, visited), 10);
-                        result = isNaN(val) ? '#VALUE!' : val.toFixed(decimals);
-                    } else if (funcName === 'ABS') {
-                        const val = parseFloat(evaluateFormula('=' + args[0].trim(), null, visited));
-                        result = isNaN(val) ? '#VALUE!' : Math.abs(val);
-                    } else if (funcName === 'SQRT') {
-                        const val = parseFloat(evaluateFormula('=' + args[0].trim(), null, visited));
-                        result = isNaN(val) || val < 0 ? '#NUM!' : Math.sqrt(val);
-                    }
-                    
-                    expr = expr.replace(fullMatch, String(result));
-                    funcRegex.lastIndex = 0;
-                }
-                return expr;
-            }
-
-            function getRangeValues(args, visited, keepStrings = false) {
-                const vals = [];
-                args.forEach(arg => {
-                    const clean = arg.trim();
-                    if (clean.includes(':')) {
-                        const range = parseRange(clean);
-                        if (range) {
-                            for (let r = range.startRow; r <= range.endRow; r++) {
-                                for (let c = range.startCol; c <= range.endCol; c++) {
-                                    const val = getResolvedCellValue(r, c, visited);
-                                    const num = parseFloat(val);
-                                    if (keepStrings) vals.push(val);
-                                    else if (!isNaN(num)) vals.push(num);
-                                }
-                            }
-                        }
-                    } else {
-                        const cellRef = parseCellRef(clean);
-                        if (cellRef) {
-                            const val = getResolvedCellValue(cellRef.row, cellRef.col, visited);
-                            const num = parseFloat(val);
-                            if (keepStrings) vals.push(val);
-                            else if (!isNaN(num)) vals.push(num);
-                        } else {
-                            const num = parseFloat(clean);
-                            if (keepStrings) vals.push(clean.replace(/"/g, ''));
-                            else if (!isNaN(num)) vals.push(num);
-                        }
-                    }
+                const value = FormulaEngine.evaluate(raw.substring(1), {
+                    rows: ROWS,
+                    cols: COLS,
+                    getValue: (row, col) => getResolvedCellValue(row, col, visited)
                 });
-                return vals;
+                if (selfKey) visited.delete(selfKey);
+                return value;
             }
 
             function getResolvedCellValue(row, col, visited) {
@@ -3132,7 +2956,7 @@
                     // Shift coordinates
                     const rowOffset = destR - srcR;
                     const colOffset = destC - srcC;
-                    destCell.raw = shiftFormula(srcCell.raw, rowOffset, colOffset);
+                    destCell.raw = FormulaEngine.shift(srcCell.raw, rowOffset, colOffset);
                     destCell.value = evaluateFormula(destCell.raw, { row: destR, col: destC });
                 } else {
                     const val = srcCell.value;
