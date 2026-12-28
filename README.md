@@ -34,6 +34,7 @@ GridQuest transforms traditional, dry spreadsheet tables into an engaging learni
 ### 5. ⚙️ Upgraded Spreadsheet Parser & Bug Fixes
 *   **Full Formulas**: Evaluates standard arithmetic expressions with cell coordinates, e.g. `=A2+B2`, `=(A2-B2)/3`.
 *   **Range Functions**: Supports recursive `=SUM(range)`, `=AVERAGE(range)`, `=MIN(range)`, `=MAX(range)`, and `=COUNT(range)`.
+*   **Text, Logic and Lookup**: `=A1&" "&B1`, `=CONCAT`, nested `=IF`, `=ROUND` (also to tens and hundreds), `=COUNTIF`, `=VLOOKUP` and more. The formula engine is in `formula-engine.js`; add a new function to its `FUNCTIONS` table.
 *   **Absolute References**: Supports cell anchors ($A$1) and toggle states (F4).
 *   **Bulletproof Undo/Redo**: Implements deep snapshot states for all actions (edits, sorting, structural column/row resizing, magic fill, autofill).
 *   **Selection Anchor**: Shift-click selection expansion and contraction works smoothly.
