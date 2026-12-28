@@ -2684,7 +2684,6 @@
                 // Event Listeners for Cells & Headers
                 grid.querySelectorAll('.cell').forEach(el => {
                     el.addEventListener('mousedown', onCellMouseDown);
-                    el.addEventListener('dblclick', onCellDblClick);
                     el.addEventListener('mouseenter', onCellMouseEnter);
                 });
 
@@ -2705,6 +2704,9 @@
             let isMouseDown = false;
             function onCellMouseDown(e) {
                 if (e.target.closest('.validation-dropdown-arrow')) return;
+                // Let the browser place the text cursor inside the cell being edited
+                if (e.target.closest('.cell-input')) return;
+                if (finishCellEditing) finishCellEditing(true);
                 isMouseDown = true;
                 const row = parseInt(this.dataset.row, 10);
                 const col = parseInt(this.dataset.col, 10);
@@ -2716,8 +2718,17 @@
                     state.selection.anchorCol = col;
                     selectCell(row, col);
                 }
-                state.isSelecting = true;
                 e.preventDefault();
+
+                // Selecting redraws the grid, so the browser never sees both clicks on the
+                // same element and sends no dblclick event. Count the clicks here instead.
+                if (e.button === 0 && e.detail === 2 && !e.shiftKey) {
+                    isMouseDown = false;
+                    const el = getCellElement(row, col);
+                    if (el) startCellEditing(row, col, el);
+                    return;
+                }
+                state.isSelecting = true;
             }
 
             function onCellMouseEnter() {
@@ -2903,27 +2914,36 @@
             }
 
             // -------- CELL IN-GRID EDITING --------
-            function onCellDblClick() {
-                const r = parseInt(this.dataset.row, 10);
-                const c = parseInt(this.dataset.col, 10);
-                startCellEditing(r, c, this);
-            }
+            // Closes the open cell editor; pass true to keep the typed text. Null when no cell is open.
+            let finishCellEditing = null;
 
-            function startCellEditing(r, c, element) {
+            // initialText replaces the cell's content, for a student who types straight into a cell
+            function startCellEditing(r, c, element, initialText) {
                 if (state.isEditing) return;
                 state.isEditing = true;
                 const cell = getCell(r, c);
                 
                 const input = document.createElement('input');
                 input.className = 'cell-input';
-                input.value = cell.raw !== undefined ? cell.raw : '';
+                const originalText = cell.raw !== undefined ? cell.raw : '';
+                input.value = initialText !== undefined ? initialText : originalText;
                 
                 element.appendChild(input);
                 input.focus();
-                input.select();
+                input.setSelectionRange(input.value.length, input.value.length);
 
-                const saveCell = () => {
+                const finish = (save) => {
+                    // Removing the input fires blur, which would call this a second time
+                    if (finishCellEditing !== finish) return;
+                    finishCellEditing = null;
+                    state.isEditing = false;
+
                     const val = input.value;
+                    if (!save || val === originalText) {
+                        input.remove();
+                        render();
+                        return;
+                    }
                     pushUndo();
                     
                     cell.raw = val;
@@ -2935,27 +2955,27 @@
                     }
                     
                     input.remove();
-                    state.isEditing = false;
                     render();
                     updateSmartView();
                     updateFormulaBar();
                     checkMissionProgress();
                     propagateCalculations(); // Topological updates of dependants
                 };
+                finishCellEditing = finish;
 
-                input.addEventListener('blur', saveCell);
+                input.addEventListener('blur', () => finish(true));
                 input.addEventListener('keydown', (e) => {
+                    // The grid's own shortcuts must not also act on this key
+                    e.stopPropagation();
                     if (e.key === 'Enter') {
-                        saveCell();
+                        finish(true);
                         selectCell(Math.min(ROWS-1, r+1), c);
                     } else if (e.key === 'Tab') {
                         e.preventDefault();
-                        saveCell();
+                        finish(true);
                         selectCell(r, Math.min(COLS-1, c+1));
                     } else if (e.key === 'Escape') {
-                        input.remove();
-                        state.isEditing = false;
-                        render();
+                        finish(false);
                     }
                 });
             }
@@ -3266,6 +3286,8 @@
             // -------- KEYBOARD SHORTCUT NAV & COPY PASTE --------
             function onKeyDown(e) {
                 if (state.isEditing) return;
+                // Keys typed in the formula bar, Find & Replace or a dialog belong to that field
+                if (e.target instanceof Element && e.target.closest('input, textarea, select')) return;
                 const active = state.activeCell;
                 
                 // Navigation
@@ -3285,14 +3307,11 @@
                     const el = getCellElement(active.row, active.col);
                     if (el) startCellEditing(active.row, active.col, el);
                 } else if (e.key.length === 1 && !e.ctrlKey && !e.metaKey) {
-                    // Type directly
+                    // Type directly. The editor starts with this key, so stop the browser typing it again.
                     const el = getCellElement(active.row, active.col);
                     if (el) {
-                        startCellEditing(active.row, active.col, el);
-                        const inp = el.querySelector('input');
-                        if (inp) {
-                            inp.value = e.key;
-                        }
+                        e.preventDefault();
+                        startCellEditing(active.row, active.col, el, e.key);
                     }
                 }
 
@@ -4762,6 +4781,7 @@
                             propagateCalculations();
                             checkMissionProgress();
                         }
+                        input.blur(); // hand the keyboard back to the grid
                     }
                 });
             }

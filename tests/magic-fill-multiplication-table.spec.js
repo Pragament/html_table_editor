@@ -22,6 +22,7 @@ test('student creates a multiplication table with Magic Fill', async ({ page }) 
   await cell(9, 0).click();
   await page.keyboard.up('Shift');
 
+  await page.locator('.ribbon-tab[data-tab="home"]').click();
   await page.getByTestId('magic-fill-button').click();
 
   for (let row = 0; row < 10; row++) {
